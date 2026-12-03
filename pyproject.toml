@@ -39,7 +39,7 @@ classifiers = [
 ]
 dependencies = [
     "jsonschema>=4.26.0",
-    "pyyaml>=6.0.3",
+    "pyyaml>=6.0.4",
 ]
 
 [project.urls]
