@@ -433,8 +433,18 @@ def test_client_rejects_cleartext_http_urls(
 
 
 def test_client_uses_https_only_opener_and_blocks_cross_origin_redirects(
-    secops_config: SecOpsConfig, auth_resolver: SecOpsAuthResolver
+    secops_config: SecOpsConfig,
+    auth_resolver: SecOpsAuthResolver,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(
+        urllib.request,
+        "getproxies",
+        lambda: {
+            "https": "https://proxy.example.com:8443",
+            "http": "http://proxy.example.com:8080",
+        },
+    )
     client = SecOpsClient(config=secops_config, auth_resolver=auth_resolver)
     handlers: list[Any] = getattr(client._opener, "handlers", [])
     handler_names = {type(h).__name__ for h in handlers}
@@ -445,11 +455,17 @@ def test_client_uses_https_only_opener_and_blocks_cross_origin_redirects(
     assert "HTTPSHandler" in handler_names
     assert "ProxyHandler" in handler_names
     assert "UnknownHandler" in handler_names
+    proxy_handlers = [h for h in handlers if isinstance(h, urllib.request.ProxyHandler)]
+    assert getattr(proxy_handlers[0], "proxies", {}) == {"https": "https://proxy.example.com:8443"}
 
-    with pytest.raises(urllib.error.URLError):
-        client._opener.open("file:///etc/passwd")
-    with pytest.raises(urllib.error.URLError):
-        client._opener.open("http://us-chronicle.googleapis.com/v1/rules")
+    monkeypatch.setattr(urllib.request, "getproxies", dict)
+    no_proxy_client = SecOpsClient(config=secops_config, auth_resolver=auth_resolver)
+
+    for target in (client, no_proxy_client):
+        with pytest.raises(urllib.error.URLError):
+            target._opener.open("file:///etc/passwd")
+        with pytest.raises(urllib.error.URLError):
+            target._opener.open("http://us-chronicle.googleapis.com/v1/rules")
 
     req = urllib.request.Request("https://us-chronicle.googleapis.com/v1/rules")
     redirect_handlers = [h for h in handlers if isinstance(h, urllib.request.HTTPRedirectHandler)]

@@ -362,12 +362,12 @@ rule 2026_Brownfield_Rule : phishing tag2 {
     assert verify_res.success is True
 
 
-def test_yara_wrapper_regex_avoids_catastrophic_backtracking() -> None:
+def test_yara_wrapper_parser_avoids_catastrophic_backtracking() -> None:
     import time
 
-    from graft.engines.gti.compiler import _YARA_RULE_WRAPPER_RE
+    from graft.engines.gti.compiler import _match_yara_rule_wrapper
 
     pathological = "rule a {" + (" " * 20000) + "!"
     start = time.monotonic()
-    assert _YARA_RULE_WRAPPER_RE.match(pathological) is None
+    assert _match_yara_rule_wrapper(pathological) is None
     assert (time.monotonic() - start) < 0.5

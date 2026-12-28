@@ -487,7 +487,9 @@ def test_mitre_updater_rejects_cleartext_http_and_oversized_response(tmp_path: P
         )
 
 
-def test_mitre_https_opener_blocks_non_https_schemes_and_redirects() -> None:
+def test_mitre_https_opener_blocks_non_https_schemes_and_redirects(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     import io
     import urllib.error
     import urllib.request
@@ -495,6 +497,14 @@ def test_mitre_https_opener_blocks_non_https_schemes_and_redirects() -> None:
 
     from graft.core.validation.mitre_validator import _build_https_opener
 
+    monkeypatch.setattr(
+        urllib.request,
+        "getproxies",
+        lambda: {
+            "https": "https://proxy.example.com:8443",
+            "http": "http://proxy.example.com:8080",
+        },
+    )
     opener = _build_https_opener()
     handlers: list[object] = getattr(opener, "handlers", [])
     handler_names = {type(h).__name__ for h in handlers}
@@ -505,11 +515,17 @@ def test_mitre_https_opener_blocks_non_https_schemes_and_redirects() -> None:
     assert "HTTPSHandler" in handler_names
     assert "ProxyHandler" in handler_names
     assert "UnknownHandler" in handler_names
+    proxy_handlers = [h for h in handlers if isinstance(h, urllib.request.ProxyHandler)]
+    assert getattr(proxy_handlers[0], "proxies", {}) == {"https": "https://proxy.example.com:8443"}
 
-    with pytest.raises(urllib.error.URLError):
-        opener.open("file:///etc/passwd")
-    with pytest.raises(urllib.error.URLError):
-        opener.open("http://example.com/index.json")
+    monkeypatch.setattr(urllib.request, "getproxies", dict)
+    no_proxy_opener = _build_https_opener()
+
+    for target_opener in (opener, no_proxy_opener):
+        with pytest.raises(urllib.error.URLError):
+            target_opener.open("file:///etc/passwd")
+        with pytest.raises(urllib.error.URLError):
+            target_opener.open("http://example.com/index.json")
 
     redirect_handlers = [h for h in handlers if isinstance(h, urllib.request.HTTPRedirectHandler)]
     assert len(redirect_handlers) == 1

@@ -207,7 +207,19 @@ def test_gti_config_and_client_reject_empty_netloc_cross_origin_and_unsafe_segme
         bad_key_client.get_current_user_id()
 
 
-def test_gti_client_redacts_api_key_in_urlerror_and_uses_https_only_opener() -> None:
+def test_gti_client_redacts_api_key_in_urlerror_and_uses_https_only_opener(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import urllib.request
+
+    monkeypatch.setattr(
+        urllib.request,
+        "getproxies",
+        lambda: {
+            "https": "https://proxy.example.com:8443",
+            "http": "http://proxy.example.com:8080",
+        },
+    )
     cfg = GTIConfig(api_key="SYNTHETIC_TEST_KEY+000000")
     client = GTIClient(cfg, max_retries=0, base_delay_seconds=0.0)
 
@@ -220,11 +232,17 @@ def test_gti_client_redacts_api_key_in_urlerror_and_uses_https_only_opener() -> 
     assert "HTTPSHandler" in handler_names
     assert "ProxyHandler" in handler_names
     assert "UnknownHandler" in handler_names
+    proxy_handlers = [h for h in handlers if isinstance(h, urllib.request.ProxyHandler)]
+    assert getattr(proxy_handlers[0], "proxies", {}) == {"https": "https://proxy.example.com:8443"}
 
-    with pytest.raises(urllib.error.URLError):
-        client._opener.open("file:///etc/passwd")
-    with pytest.raises(urllib.error.URLError):
-        client._opener.open("http://www.virustotal.com/api/v3/users")
+    monkeypatch.setattr(urllib.request, "getproxies", dict)
+    no_proxy_client = GTIClient(cfg, max_retries=0, base_delay_seconds=0.0)
+
+    for target in (client, no_proxy_client):
+        with pytest.raises(urllib.error.URLError):
+            target._opener.open("file:///etc/passwd")
+        with pytest.raises(urllib.error.URLError):
+            target._opener.open("http://www.virustotal.com/api/v3/users")
 
     def fake_open(req: Any, timeout: float = 30.0) -> _FakeResponse:
         raise urllib.error.URLError(
