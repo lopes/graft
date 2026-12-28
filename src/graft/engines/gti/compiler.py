@@ -16,8 +16,8 @@ logger = logging.getLogger("graft.gti.compiler")
 
 _YARA_IMPORT_LINE_RE = re.compile(r'^\s*import\s+"([a-zA-Z0-9_]+)"\s*$')
 _YARA_RULE_WRAPPER_RE = re.compile(
-    r"^\s*(?:(?:private|global)\s+)*rule\s+([a-zA-Z0-9_]+)"
-    r"(?:\s*:\s*[a-zA-Z0-9_\s]+)?\s*\{\s*(.*?)\s*\}\s*$",
+    r"\A\s*(?:(?:private|global)\s+)*rule\s+([a-zA-Z0-9_]+)"
+    r"(?:\s*:\s*[a-zA-Z0-9_]+(?:\s+[a-zA-Z0-9_]+)*)?\s*\{(.*)\}\s*\Z",
     re.DOTALL,
 )
 _DATASET_TOKEN_RE = re.compile(
